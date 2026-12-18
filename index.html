@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Painel">
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <style>
 /* VOICE: quiet, premium, a little magical — a control panel at night.
    IDEA: smart-home panel under a starry sky; each subject is a lamp glowing in its card.
@@ -2093,6 +2094,44 @@ function delLesson(b){
     finally{btn.disabled=false}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&MC&&tok())atualiza()});
   auth.onAuthStateChanged(u=>{if(u&&tok())liga();else showBtn(u?'🔄 Reconectar agenda':'🔗 Ligar Google Agenda')});
+})();
+/* cópia na nuvem: o que o painel guarda no aparelho também vai para o seu Firestore (só a sua conta lê e grava).
+   Cada parte (painel, francês, japonês, kanji, estudos) é um documento. Se outro aparelho mudou algo depois da
+   última sincronização, a versão da nuvem vale e a página recarrega com ela; senão, a mudança daqui sobe. */
+(function(){
+  if(!window.firebase||!firebase.firestore)return;
+  const auth=firebase.auth(),db=firebase.firestore();
+  const KEYS=['dash-state','fr-state','jp-state','kj-state','study-state'],BK='painel-sync-base',DK='painel-sync-dirty';
+  const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){return{}}};
+  const setRaw=Storage.prototype.setItem;
+  const wr=(k,o)=>{try{setRaw.call(localStorage,k,JSON.stringify(o))}catch(e){}};
+  let base=rd(BK),dirty=rd(DK),col=null,timer=null,reloading=false,unsub=null;
+  const mark=t=>{const el=$('saved');if(el)el.textContent=t};
+  Storage.prototype.setItem=function(k,v){setRaw.call(this,k,v);
+    if(this===localStorage&&KEYS.includes(k)){dirty[k]=1;wr(DK,dirty);clearTimeout(timer);timer=setTimeout(push,1500)}};
+  async function push(){
+    clearTimeout(timer);if(!col)return;
+    for(const k of KEYS){if(!dirty[k])continue;const v=localStorage.getItem(k);if(v==null){delete dirty[k];continue}
+      const t=Date.now(),antes=base[k];base[k]=t;delete dirty[k];
+      try{await col.doc(k).set({v,t});wr(BK,base);wr(DK,dirty);mark('Salvo na sua conta')}
+      catch(e){if(base[k]===t)base[k]=antes;dirty[k]=1;wr(DK,dirty);mark('Salvo neste aparelho (sem nuvem agora)')}}}
+  const editando=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||!!bopen};
+  function recarrega(){if(reloading)return;
+    if(editando()){setTimeout(recarrega,15000);return}
+    reloading=true;try{setRaw.call(localStorage,'dash-reload',Date.now())}catch(e){}location.reload()}
+  function chega(snap){let mudou=false;
+    snap.docChanges().forEach(ch=>{if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)return;
+      const k=ch.doc.id,d=ch.doc.data();if(!KEYS.includes(k)||typeof d.v!=='string'||!(d.t>(base[k]||0)))return;
+      try{setRaw.call(localStorage,k,d.v)}catch(e){return}
+      base[k]=d.t;delete dirty[k];mudou=true});
+    wr(BK,base);wr(DK,dirty);
+    const falta=KEYS.filter(k=>!snap.docs.some(x=>x.id===k)&&localStorage.getItem(k)!=null&&!base[k]);
+    falta.forEach(k=>{dirty[k]=1});if(falta.length)wr(DK,dirty);
+    if(mudou)recarrega();else push()}
+  auth.onAuthStateChanged(u=>{if(unsub){unsub();unsub=null}col=null;if(!u)return;
+    col=db.collection('data').doc('users').collection(u.uid).doc('app').collection('painel');
+    unsub=col.onSnapshot(chega,()=>mark('Salvo neste aparelho (sem nuvem agora)'))});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)push()});
 })();
 }
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

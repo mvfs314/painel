@@ -1,8 +1,8 @@
-﻿/* PresenÃ§a das Aulas â€” funciona sem internet.
+/* PresenÃ§a das Aulas â€” funciona sem internet.
    A pÃ¡gina e os Ã­cones: busca na rede primeiro (para pegar a versÃ£o nova) e usa a cÃ³pia guardada se estiver offline.
    Bibliotecas (Firebase, PDF, fonte): usa a cÃ³pia guardada e atualiza por trÃ¡s.
    Dados (clima, Google Agenda, login) nunca passam por aqui; o painel guarda a última leitura no aparelho. */
-const VERSAO = "painel-v1";
+const VERSAO = "painel-v2";
 const BASE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const LIBS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/ajax\/libs\/jspdf\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 
